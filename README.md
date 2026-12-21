@@ -18,7 +18,7 @@
 
 ### ① 我的词库版
 
-**[yizhan0.github.io/baicizhan](https://yizhan0.github.io/baicizhan/)**
+**[yizhan0.github.io/shengcizhan](https://yizhan0.github.io/shengcizhan/)**
 
 内置我的 305 个生词
 
@@ -29,7 +29,7 @@
 
 ### ② 空白版
 
-**[yizhan0.github.io/baicizhan/empty.html](https://yizhan0.github.io/baicizhan/empty.html)**
+**[yizhan0.github.io/shengcizhan/empty.html](https://yizhan0.github.io/shengcizhan/empty.html)**
 
 词库是空的，从零开始
 
@@ -130,7 +130,7 @@
 
 ## 给同学用（空白版）
 
-把 **[empty.html](https://yizhan0.github.io/baicizhan/empty.html)** 这个链接发过去即可。对方打开是空词库，自己粘贴词表或去扩充池挑词，进度各存各的，彼此看不到也影响不到。
+把 **[empty.html](https://yizhan0.github.io/shengcizhan/empty.html)** 这个链接发过去即可。对方打开是空词库，自己粘贴词表或去扩充池挑词，进度各存各的，彼此看不到也影响不到。
 
 如果你用的是有词库的版本、想清空成空白，入口藏得比较深：首页底部版本号连点 5 次，再输入 `RESET`。故意做成这样，防手滑。
 
