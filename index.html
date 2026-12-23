@@ -169,6 +169,11 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
 .mbar i{ display:block; height:100%; width:0%; border-radius:99px;
          background:linear-gradient(90deg,#7fb3ff,#3d7bfd); transition:width .45s ease; }
 .mtxt{ margin-top:6px; font-size:12px; color:#6b7480; letter-spacing:.2px; }
+.streak{ display:none; margin-bottom:8px; padding:3px 11px; border-radius:99px;
+  font-size:12.5px; font-weight:600; color:#e0651f; background:#fff4e8; border:1px solid #ffe0c2; }
+.streak.zero{ color:#8a93a3; background:#f3f5f8; border-color:#e7ebf1; font-weight:500; }
+#dueNum .of{ font-size:.46em; font-weight:500; color:#c6ccd8; margin:0 5px 0 2px; }
+#dueNum .goalon{ color:#98a1b0; }
 </style>
 </head>
 <body>
@@ -182,13 +187,14 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
 <!-- ===== 视图：首页 ===== -->
 <section class="home" id="home">
   <div class="hero">
-    <h1 id="dueNum">0</h1>
-    <p id="dueLabel">个词，今天练这些</p>
+    <div class="streak" id="streakLine"></div>
+    <h1 id="dueNum"><span id="doneNum">0</span><span class="of">/</span><span id="goalNum" class="goalon">15</span></h1>
+    <p id="dueLabel">今天练这些</p>
     <div class="mwrap">
       <div class="mbar"><i id="masterBar"></i></div>
-      <div class="mtxt" id="masterTxt">已掌握 0 / 0 词</div>
+      <div class="mtxt" id="masterTxt">掌握 0 / 0 · 0%</div>
     </div>
-    <div class="sub" id="dueSub">待复习 0 个</div>
+    <div class="sub" id="dueSub">在学 0 个</div>
     <div class="sync" id="syncTip">正在连接同步…</div>
     <div class="rates" id="ratesRow">
       <div class="rt">历史错题率<b id="rateAll">—</b><em id="rateAllSub">累计 0 题</em></div>
@@ -212,7 +218,7 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
   <div class="hint" id="cutLine" style="display:none"><button class="linkbtn" id="cutOpen">已斩 <span id="cutNum">0</span> 词 · 点开可恢复</button></div>
 
   <div class="hint" id="pendLine" style="display:none"><button class="linkbtn" id="pendBtn"></button></div>
-  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.0</button></div>
+  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.1</button></div>
 
   <div class="addbox" id="cutBox" style="display:none">
     <div class="addttl">这些词已经不练了，点「恢复」放回复习队列</div>
@@ -2161,6 +2167,35 @@ function saveStats(){ try{ localStorage.setItem(STAT_KEY, JSON.stringify(STATS))
 let STATS = {};
 try{ STATS = JSON.parse(localStorage.getItem(STAT_KEY)) || {}; }catch(e){ STATS = {}; }
 
+/* 今日进度：当天锁一个目标，答过的词去重记账，跨天重置 */
+const DAY_KEY = 'bcb_day_v1';
+function dayRec(){
+  let d = null;
+  try{ d = JSON.parse(localStorage.getItem(DAY_KEY)); }catch(e){}
+  const t = today();
+  if(!d || d.d !== t){
+    const due = WORDS.filter(x=>isDue(x.w)).length;
+    d = { d: t, done: [], goal: Math.max(1, Math.min(batchSize(), due || batchSize())) };
+    try{ localStorage.setItem(DAY_KEY, JSON.stringify(d)); }catch(e){}
+  }
+  if(!Array.isArray(d.done)) d.done = [];
+  return d;
+}
+function markDay(w){
+  const d = dayRec();
+  if(d.done.indexOf(w) < 0){
+    d.done.push(w);
+    try{ localStorage.setItem(DAY_KEY, JSON.stringify(d)); }catch(e){}
+  }
+}
+function streakDays(){
+  const has = x => { const v = STATS[x]; return !!v && ((v.r||0) + (v.w||0)) > 0; };
+  let d = today(), n = 0;
+  if(!has(d)) d = addDays(d, -1);
+  while(has(d) && n < 4000){ n++; d = addDays(d, -1); }
+  return n;
+}
+
 function bumpStat(ok){
   const d = today();
   if(!STATS[d]) STATS[d] = {r:0, w:0};
@@ -2468,22 +2503,41 @@ function showHome(){
   resultEl.style.display = 'none';
   $('bar').style.width = '0%';
   $('counts').textContent = '';
-  /* 大字只报「今天练几个」，不再把整个待复习量砸在脸上 */
-  const due = WORDS.filter(x=>isDue(x.w)).length;
-  const plan = Math.min(batchSize(), due);
-  $('dueNum').textContent = plan;
+  /* 首页只报今天这一批的进度，待复习总量不上首页 */
+  const dr = dayRec();
+  const doneToday = dr.done.length;
+  const goal = Math.max(dr.goal || batchSize(), doneToday);
+  const dn = $('doneNum'), gn = $('goalNum');
+  if(dn) dn.textContent = doneToday;
+  if(gn) gn.textContent = goal;
   const lab = $('dueLabel');
-  if(lab) lab.textContent = plan ? '个词，今天练这些' : '个词，今天已清空';
+  if(lab) lab.textContent = (doneToday > 0 && doneToday >= goal) ? '今天练完了 ✓' : '今天练这些';
+  /* 连续打卡 */
+  const st = streakDays();
+  const sl = $('streakLine');
+  if(sl){
+    const s0 = STATS[today()];
+    const todayHas = !!(s0 && ((s0.r||0) + (s0.w||0)) > 0);
+    if(st > 0){
+      sl.className = 'streak';
+      sl.textContent = '🔥 连续 ' + st + ' 天' + (todayHas ? '' : ' · 今天还没练');
+    }else{
+      sl.className = 'streak zero';
+      sl.textContent = '今天开个头 · 把 ' + goal + ' 个练完就有第 1 天';
+    }
+    sl.style.display = 'inline-block';
+  }
   const learned = WORDS.filter(x=>{ const r = rec(x.w); return !r.dead && r.stage >= 3; }).length;
   const studying = WORDS.filter(x=>{ const r = rec(x.w); return !r.dead && (r.stage||0) >= 1 && (r.stage||0) < 3; }).length;
-  const total = WORDS.length;
+  const deadN = WORDS.filter(x=>SRS[x.w] && SRS[x.w].dead).length;
+  const total = Math.max(0, WORDS.length - deadN);
   const pct = total ? Math.round(learned / total * 100) : 0;
   const mb = $('masterBar'), mt = $('masterTxt');
   if(mb) mb.style.width = pct + '%';
-  if(mt) mt.textContent = '已掌握 ' + learned + ' / ' + total + ' 词 · ' + pct + '%';
+  if(mt) mt.textContent = '掌握 ' + learned + ' / ' + total + ' · ' + pct + '%' + (deadN ? '　已斩 ' + deadN : '');
   const pv = prevStudyDay();
   const yErr = pv ? WORDS.filter(x=>{ const r = rec(x.w); return r.lastWrong === pv; }).length : 0;
-  $('dueSub').textContent = '待复习 ' + due + ' 个 · 在学 ' + studying + ' 个' +
+  $('dueSub').textContent = '在学 ' + studying + ' 个' +
     (yErr ? ' · 上次（' + pv.slice(5) + '）错词 ' + yErr + ' 个已排入' : '');
   $('emptyTip').style.display = WORDS.length ? 'none' : 'block';
   if(!WORDS.length) $('dueSub').textContent = '词库是空的 · 用「＋ 自己加词」粘贴你的词表，或去扩充池挑';
@@ -2629,6 +2683,7 @@ function choose(btn, opt, item){
       save(SRS);
       savePending(idx + 1);
       rightCount++;
+      markDay(item.w);
       bumpStat(true);
       updateHeader();
     }
@@ -2676,6 +2731,7 @@ function choose(btn, opt, item){
       save(SRS);
       savePending(idx + 1);
       badCount++;
+      markDay(item.w);
       bumpStat(false);
     }
     const entry = {w:item.w, m:item.m, ipa:item.ipa, memo:item.memo,
