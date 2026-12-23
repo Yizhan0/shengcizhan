@@ -172,6 +172,7 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
 .streak{ display:none; margin-bottom:8px; padding:3px 11px; border-radius:99px;
   font-size:12.5px; font-weight:600; color:#e0651f; background:#fff4e8; border:1px solid #ffe0c2; }
 .streak.zero{ color:#8a93a3; background:#f3f5f8; border-color:#e7ebf1; font-weight:500; }
+.streak.off{ color:#c08a4a; background:#fdf6ec; border-color:#f3e3c8; }
 #dueNum .of{ font-size:.46em; font-weight:500; color:#c6ccd8; margin:0 5px 0 2px; }
 #dueNum .goalon{ color:#98a1b0; }
 </style>
@@ -218,7 +219,7 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
   <div class="hint" id="cutLine" style="display:none"><button class="linkbtn" id="cutOpen">已斩 <span id="cutNum">0</span> 词 · 点开可恢复</button></div>
 
   <div class="hint" id="pendLine" style="display:none"><button class="linkbtn" id="pendBtn"></button></div>
-  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.1</button></div>
+  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.2</button></div>
 
   <div class="addbox" id="cutBox" style="display:none">
     <div class="addttl">这些词已经不练了，点「恢复」放回复习队列</div>
@@ -2182,12 +2183,65 @@ function dayRec(){
   return d;
 }
 function markDay(w){
+  sparkOn();
   const d = dayRec();
   if(d.done.indexOf(w) < 0){
     d.done.push(w);
     try{ localStorage.setItem(DAY_KEY, JSON.stringify(d)); }catch(e){}
   }
 }
+/* 火花：last=最近练习日，n=那天的连击数；断 1 天后给 3 天重燃窗口 */
+const SPARK_KEY = 'bcb_spark_v1';
+function dayDiff(a, b){
+  const A = new Date(a + 'T00:00:00'), B = new Date(b + 'T00:00:00');
+  return Math.round((B - A) / 86400000);
+}
+function sparkInit(){
+  let sp = null;
+  try{ sp = JSON.parse(localStorage.getItem(SPARK_KEY)); }catch(e){}
+  if(!sp || typeof sp.n !== 'number'){
+    const has = x => { const v = STATS[x]; return !!v && ((v.r||0) + (v.w||0)) > 0; };
+    const t = today();
+    let last = '', n = 0, d = t;
+    if(!has(d)) d = addDays(d, -1);
+    while(has(d) && n < 4000){ if(!last) last = d; n++; d = addDays(d, -1); }
+    sp = { last: last, n: n, reign: '' };
+    try{ localStorage.setItem(SPARK_KEY, JSON.stringify(sp)); }catch(e){}
+  }
+  return sp;
+}
+function sparkOn(){
+  const sp = sparkInit();
+  const t = today();
+  if(sp.last === t) return sp;
+  const gap = sp.last ? dayDiff(sp.last, t) : 9999;
+  let reign = '';
+  if(gap === 1){ sp.n = (sp.n || 0) + 1; }
+  else if(gap >= 2 && gap <= 4){ sp.n = (sp.n || 0) + 1; reign = t; }
+  else { sp.n = 1; }
+  sp.last = t; sp.reign = reign;
+  try{ localStorage.setItem(SPARK_KEY, JSON.stringify(sp)); }catch(e){}
+  return sp;
+}
+function sparkView(){
+  const sp = sparkInit();
+  const t = today();
+  const gap = sp.last ? dayDiff(sp.last, t) : 9999;
+  if(sp.last === t){
+    return { cls: 'streak', txt: '🔥 连续 ' + sp.n + ' 天' + (sp.reign === t ? ' · 重燃成功' : '') };
+  }
+  if(gap === 1){
+    return { cls: 'streak', txt: '🔥 连续 ' + sp.n + ' 天 · 今天还没练' };
+  }
+  if(gap >= 2 && gap <= 4){
+    return { cls: 'streak off', txt: '火花熄了 · 今天练一把就重燃（还剩 ' + (5 - gap) + ' 天）' };
+  }
+  if(sp.n > 0){
+    return { cls: 'streak zero', txt: '火花熄了 · 下次练从第 1 天重来' };
+  }
+  return { cls: 'streak zero', txt: '' };
+}
+
 function streakDays(){
   const has = x => { const v = STATS[x]; return !!v && ((v.r||0) + (v.w||0)) > 0; };
   let d = today(), n = 0;
@@ -2486,6 +2540,7 @@ function hardReset(){
   try{
     localStorage.removeItem(STORE_KEY);
     localStorage.removeItem(STAT_KEY);
+    localStorage.removeItem(SPARK_KEY);
     localStorage.removeItem(EXTRA_KEY);
     localStorage.setItem(SYNC_KEY, randTopic());
     localStorage.setItem(WIPED_KEY, '1');
@@ -2512,19 +2567,12 @@ function showHome(){
   if(gn) gn.textContent = goal;
   const lab = $('dueLabel');
   if(lab) lab.textContent = (doneToday > 0 && doneToday >= goal) ? '今天练完了 ✓' : '今天练这些';
-  /* 连续打卡 */
-  const st = streakDays();
+  /* 连续打卡（带重燃窗口） */
   const sl = $('streakLine');
   if(sl){
-    const s0 = STATS[today()];
-    const todayHas = !!(s0 && ((s0.r||0) + (s0.w||0)) > 0);
-    if(st > 0){
-      sl.className = 'streak';
-      sl.textContent = '🔥 连续 ' + st + ' 天' + (todayHas ? '' : ' · 今天还没练');
-    }else{
-      sl.className = 'streak zero';
-      sl.textContent = '今天开个头 · 把 ' + goal + ' 个练完就有第 1 天';
-    }
+    const sv = sparkView();
+    sl.className = sv.cls;
+    sl.textContent = sv.txt || ('今天开个头 · 把 ' + goal + ' 个练完就有第 1 天');
     sl.style.display = 'inline-block';
   }
   const learned = WORDS.filter(x=>{ const r = rec(x.w); return !r.dead && r.stage >= 3; }).length;
