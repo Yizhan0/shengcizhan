@@ -55,6 +55,13 @@ header{padding:14px 0 6px;display:flex;align-items:center;justify-content:space-
 .addlist{margin-top:12px;font-size:12.5px;color:var(--ink-2,#666);line-height:1.9}
 .addlist .ap{display:flex;justify-content:space-between;align-items:center;border-bottom:1px dashed var(--line,#eee);padding:3px 0}
 .addlist .ap button{border:0;background:none;color:#c0392b;font-size:13px;cursor:pointer;padding:0 4px}
+.addpreview{margin-top:10px;max-height:150px;overflow:auto;font-size:12.5px;line-height:1.7}
+.addpreview .ap{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px dashed var(--line,#eee);padding:5px 0}
+.addpreview .ap b{font-size:13.5px;color:#2b3340}
+.addpreview .ap em{color:#8b93a1;font-style:normal;font-size:12px}
+.addpreview .pv-bad span{color:#c0392b}
+.addpreview .pv-dup span{color:#8a93a3}
+.addpreview .pv-empty{color:#9aa3b2;padding:4px 0}
 .btn{
   display:block;width:100%;border:0;border-radius:14px;padding:16px;
   font-size:16.5px;font-weight:600;cursor:pointer;font-family:inherit;
@@ -219,7 +226,7 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
   <div class="hint" id="cutLine" style="display:none"><button class="linkbtn" id="cutOpen">已斩 <span id="cutNum">0</span> 词 · 点开可恢复</button></div>
 
   <div class="hint" id="pendLine" style="display:none"><button class="linkbtn" id="pendBtn"></button></div>
-  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.2</button></div>
+  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.3</button></div>
 
   <div class="addbox" id="cutBox" style="display:none">
     <div class="addttl">这些词已经不练了，点「恢复」放回复习队列</div>
@@ -230,6 +237,7 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
   <div class="addbox" id="addBox" style="display:none">
     <div class="addttl">一行一个单词就行，会自动补音标和中文释义；想自己定释义写「单词 空格 释义」</div>
     <textarea id="addTa" placeholder="perceive&#10;undermine&#10;curb 遏制，控制 | /kɜːb/&#10;（只写单词，音标释义自动补）"></textarea>
+    <div class="addpreview" id="addPreview"></div>
     <div class="addrow">
       <button class="btn btn-primary" id="addSave">存进词库</button>
       <button class="btn btn-ghost" id="addCancel">取消</button>
@@ -2022,6 +2030,35 @@ function parseWordLine(line){
   if(!ipa && d && d[0]) ipa = d[0];          /* 补音标 */
   return {w, m, ipa: ipa ? (ipa.charAt(0) === '/' ? ipa : '/' + ipa.replace(/^\[|\]$/g, '') + '/') : '', pos, auto: auto};
 }
+function escHtml(x){ return String(x||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function renderAddPreview(){
+  const el = $('addPreview'); if(!el) return;
+  if(!Object.keys(EDICT).length){ loadData('edict').then(()=>renderAddPreview()).catch(()=>{}); }
+  const lines = String($('addTa').value || '').split('\n');
+  let html = '';
+  lines.forEach(raw => {
+    if(!raw.trim()) return;
+    const p = parseWordLine(raw);
+    const head = (p && p.w) || raw.trim().split(/[\s|]/)[0];
+    const low = head.toLowerCase();
+    if(WORDS.some(y => y.w.toLowerCase() === low)){
+      html += '<div class="ap pv-dup"><span><b>' + escHtml(head) + '</b> — 库里已有，保存时会跳过</span></div>';
+      return;
+    }
+    if(!p){
+      html += '<div class="ap pv-bad"><span>' + escHtml(raw.trim()) + ' — 词典里没有，需写成「单词 空格 释义」</span></div>';
+      return;
+    }
+    const d = edLookup(p.w);
+    const ipa = p.ipa || (d && d[0]) || '';
+    const pos = p.pos || (d && d[1]) || '';
+    const m = p.m;
+    html += '<div class="ap pv-ok"><span><b>' + escHtml(p.w) + '</b> <em>' + escHtml(ipa) + '</em><br>' +
+      escHtml((pos ? pos + ' ' : '') + m) + '</span></div>';
+  });
+  el.innerHTML = html || '<div class="pv-empty">输入后这里实时显示每个词的释义，先核对拼写再保存</div>';
+}
+
 function mergeExtra(list){
   const cur = loadExtra();
   let n = 0;
@@ -2061,10 +2098,11 @@ function addWordsFromText(text){
   const added = [], dup = [], bad = [];
   String(text||'').split('\n').forEach(l=>{
     if(!l.trim()) return;
+    const head = l.trim().split(/[\s|]/)[0];
+    const low = head.toLowerCase();
+    if(WORDS.some(y => y.w.toLowerCase() === low)){ dup.push(head); return; }
     const p = parseWordLine(l);
     if(!p){ bad.push(l.trim()); return; }
-    const low = p.w.toLowerCase();
-    if(WORDS.some(y => y.w.toLowerCase() === low)){ dup.push(p.w); return; }
     extra.push(p);
     WORDS.push(extraToWord(p));
     added.push(p.w);
@@ -3288,9 +3326,10 @@ $('addBtn').addEventListener('click', () => {
   const b = $('addBox');
   const show = b.style.display === 'none' || !b.style.display;
   b.style.display = show ? 'block' : 'none';
-  if(show){ loadData('edict').catch(()=>{}); renderAddList(); $('addTa').focus(); }
+  if(show){ loadData('edict').catch(()=>{}); renderAddList(); renderAddPreview(); $('addTa').focus(); }
 });
 $('addCancel').addEventListener('click', () => { $('addBox').style.display = 'none'; });
+$('addTa').addEventListener('input', () => { renderAddPreview(); });
 $('addSave').addEventListener('click', () => {
   if(!Object.keys(EDICT).length){
     $('addMsg').textContent = '词典还在加载，稍等一下…';
@@ -3306,6 +3345,7 @@ $('addSave').addEventListener('click', () => {
   $('addMsg').textContent = msg.join('　') || '没读到内容';
   if(r.added.length){
     $('addTa').value = '';
+    renderAddPreview();
     showHome();
     schedulePush();
     renderAddList();
