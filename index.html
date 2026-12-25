@@ -142,6 +142,9 @@ header{padding:14px 0 6px;display:flex;align-items:center;justify-content:space-
 .fb-row .lab{flex:0 0 40px;color:#9aa3b2;}
 .fb-row .val{flex:1;color:var(--ink-2);}
 .fb-row .val.en{color:#374151;}
+.fb-row.fb-memo{background:#f4f7ff;border:1px solid #e3ecff;border-radius:10px;padding:10px 12px;margin-top:10px;}
+.fb-row.fb-memo .lab{color:#3d7bfd;font-weight:600;flex:0 0 52px;}
+.fb-row.fb-memo .val{color:#2b3340;font-weight:500;}
 .fb-actions{margin-top:16px;}
 
 /* ---------- 结算 ---------- */
@@ -226,7 +229,7 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
   <div class="hint" id="cutLine" style="display:none"><button class="linkbtn" id="cutOpen">已斩 <span id="cutNum">0</span> 词 · 点开可恢复</button></div>
 
   <div class="hint" id="pendLine" style="display:none"><button class="linkbtn" id="pendBtn"></button></div>
-  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.3</button></div>
+  <div style="text-align:center;margin-top:10px"><button id="verBtn" class="ver" type="button">v4.4</button></div>
 
   <div class="addbox" id="cutBox" style="display:none">
     <div class="addttl">这些词已经不练了，点「恢复」放回复习队列</div>
@@ -279,8 +282,8 @@ footer{margin-top:auto;padding-top:14px;text-align:center;font-size:12px;color:#
     <div class="fb-tag" id="fbTag"></div>
     <p class="fb-answer" id="fbAnswer"></p>
     <div class="fb-mix" id="fbMix"></div>
+    <div class="fb-row fb-memo"><span class="lab">记忆点</span><span class="val" id="fbMemo"></span></div>
     <div class="fb-row"><span class="lab">例句</span><span class="val en" id="fbEx"></span></div>
-    <div class="fb-row"><span class="lab">记忆点</span><span class="val" id="fbMemo"></span></div>
     <div class="fb-actions"><button class="btn btn-primary" id="nextBtn">记住了，下一词</button></div>
   </div>
 </section>
